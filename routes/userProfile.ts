@@ -21,6 +21,63 @@ function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
 }
 
+function isSafeCode (code: string): boolean {
+  // Check for allowed characters only (alphanumeric, spaces, basic math operators and separators)
+  const ALLOWED_CHARS = /^[a-zA-Z0-9+\-*/%.(),\s_]*$/
+  if (!ALLOWED_CHARS.test(code)) {
+    return false
+  }
+
+  // Case-insensitive check with word boundaries to block dangerous keywords/globals
+  const FORBIDDEN_WORDS = [
+    'process',
+    'require',
+    'child_process',
+    'exec',
+    'spawn',
+    'global',
+    'globalthis',
+    'root',
+    'window',
+    'document',
+    'this',
+    'arguments',
+    'module',
+    'exports',
+    'mainmodule',
+    'function',
+    'eval',
+    'constructor',
+    'prototype',
+    '__proto__',
+    'getprototypeof',
+    'getownproperty',
+    'defineproperty',
+    'defineproperties',
+    'object',
+    'reflect',
+    'proxy',
+    'symbol',
+    'promise',
+    'fs',
+    'path',
+    'os',
+    'import',
+    'settimeout',
+    'setinterval',
+    'setimmediate',
+    'fetch',
+    'system'
+  ]
+
+  const forbiddenRegex = new RegExp('\\b(' + FORBIDDEN_WORDS.join('|') + ')\\b', 'i')
+  if (forbiddenRegex.test(code)) {
+    return false
+  }
+
+  return true
+}
+
 export function getUserProfile () {
   return async (req: Request, res: Response, next: NextFunction) => {
     let template: string
@@ -58,12 +115,15 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
+        if (!isSafeCode(code)) {
+          throw new Error('Unsafe code execution blocked')
+        }
         username = eval(code) // eslint-disable-line no-eval
       } catch (err) {
-        username = '\\' + username
+        username = '\\\\' + username
       }
     } else {
-      username = '\\' + username
+      username = '\\\\' + username
     }
 
     const themeKey = config.get<string>('application.theme') as keyof typeof themes
